@@ -256,6 +256,7 @@ Crawl4AI includes several specialized filters:
 - **`DomainFilter`**: Controls which domains to include or exclude
 - **`ContentTypeFilter`**: Filters based on HTTP Content-Type
 - **`ContentRelevanceFilter`**: Uses similarity to a text query
+- **`DrexRelevanceFilter`**: Asks a decision model whether the page is relevant to a query
 - **`SEOFilter`**: Evaluates SEO elements (meta tags, headers, etc.)
 
 ---
@@ -345,6 +346,32 @@ config = CrawlerRunConfig(
 This filter:
 - Measures semantic similarity between query and page content
 - It's a BM25-based relevance filter using head section content
+
+### 6.3 Drex Relevance Filter
+
+The **DrexRelevanceFilter** reads the same head section and asks [Drex](https://console.nace.ai/docs), a decision model, whether the page is relevant to your query. Drex answers with a probability, so `threshold` is on a 0 to 1 scale on every site. The default, 0.1, keeps a page that is at least 10% likely to be relevant; raise it to crawl fewer pages.
+
+```python
+from crawl4ai.deep_crawling.filters import FilterChain, DrexRelevanceFilter
+
+# Reads the key from NACE_API_KEY (create one at https://console.nace.ai)
+relevance_filter = DrexRelevanceFilter(
+    query="How do I rotate proxies?",
+    threshold=0.1  # Minimum probability that the page is relevant (the default)
+)
+
+config = CrawlerRunConfig(
+    deep_crawl_strategy=BFSDeepCrawlStrategy(
+        max_depth=1,
+        filter_chain=FilterChain([relevance_filter])
+    )
+)
+```
+
+This filter:
+- Sends the query, URL, title and descriptive meta tags to Drex, one call per URL, and makes no call when the head cannot be fetched
+- Rejects the URL when the Drex call fails, and logs a warning
+- Is not available through the Docker server's API, like `ContentRelevanceFilter`
 
 ---
 

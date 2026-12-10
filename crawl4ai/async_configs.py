@@ -144,6 +144,7 @@ ALLOWED_DESERIALIZE_TYPES = {
     # Filters & scorers
     "FilterChain", "URLPatternFilter", "DomainFilter",
     "ContentTypeFilter", "URLFilter", "SEOFilter", "ContentRelevanceFilter",
+    "DrexRelevanceFilter",
     "KeywordRelevanceScorer", "URLScorer", "CompositeScorer",
     "DomainAuthorityScorer", "FreshnessScorer", "PathDepthScorer",
     # Enums
@@ -199,7 +200,8 @@ UNTRUSTED_ALLOWED_TYPES = {
     "CacheMode", "MatchMode", "DisplayMode",
 }
 
-# Allowed only with CRAWL4AI_ALLOW_DEEP_CRAWL=true; SEOFilter/ContentRelevanceFilter excluded (unguarded httpx fetch).
+# Allowed only with CRAWL4AI_ALLOW_DEEP_CRAWL=true; SEOFilter/ContentRelevanceFilter excluded (unguarded httpx fetch),
+# DrexRelevanceFilter too (it also spends the server's NACE_API_KEY).
 UNTRUSTED_DEEP_CRAWL_TYPES = {
     "BFSDeepCrawlStrategy", "DFSDeepCrawlStrategy", "BestFirstCrawlingStrategy",
     "FilterChain", "URLPatternFilter", "DomainFilter", "ContentTypeFilter",

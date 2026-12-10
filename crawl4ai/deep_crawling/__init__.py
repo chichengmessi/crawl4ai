@@ -11,6 +11,7 @@ from .filters import (
     URLPatternFilter,
     FilterStats,
     ContentRelevanceFilter,
+    DrexRelevanceFilter,
     SEOFilter
 )
 from .scorers import (
@@ -36,6 +37,7 @@ __all__ = [
     "URLPatternFilter",
     "FilterStats",
     "ContentRelevanceFilter",
+    "DrexRelevanceFilter",
     "SEOFilter",
     "KeywordRelevanceScorer",
     "URLScorer",

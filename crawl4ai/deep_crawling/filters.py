@@ -10,10 +10,13 @@ from dataclasses import dataclass
 import weakref
 import math
 from collections import defaultdict
-from typing import Dict
+from typing import Dict, Optional
 from ..utils import HeadPeekr
+from ..__version__ import __version__
 import asyncio
 import inspect
+import os
+import httpx
 
 
 @dataclass
@@ -586,6 +589,97 @@ class ContentRelevanceFilter(URLFilter):
             score += idf * (numerator / denominator)
 
         return score
+
+
+class DrexRelevanceFilter(URLFilter):
+    """Relevance filter that asks Drex, Nace's decision model, about each page.
+
+    Like ContentRelevanceFilter it reads the page's <head>. It sends the query, the URL,
+    the title and the descriptive meta tags to Drex as one yes-or-no question, and keeps
+    the URL when the probability of "relevant" is at least ``threshold``. The answer is
+    a probability, so ``threshold`` is on a 0 to 1 scale on every site. The default, 0.1,
+    keeps a page that is at least 10% likely to be relevant; raise it to crawl fewer pages.
+
+    Needs a Nace API key (``api_key`` or ``NACE_API_KEY``) from https://console.nace.ai.
+    """
+
+    __slots__ = ("query", "threshold", "model", "base_url", "timeout", "_api_key")
+
+    CLIENT = f"crawl4ai/{__version__}"
+    QUESTION = {
+        "type": "noul",
+        "instructions": "Is this page likely to contain information that helps answer the query?",
+    }
+    META_KEYS = ("description", "keywords", "og:title", "og:description")
+    RETRY_STATUSES = (429, 503, 529)
+
+    def __init__(
+        self,
+        query: Union[str, List[str]],
+        threshold: float = 0.1,
+        api_key: Optional[str] = None,
+        model: str = "drex-latest",
+        base_url: str = "https://console.nace.ai/v1",
+        timeout: float = 10.0,
+    ):
+        super().__init__(name="DrexRelevanceFilter")
+        self.query = " ".join(query) if isinstance(query, list) else query
+        self.threshold = threshold
+        self.model = model
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        # Private slot: config dumps read constructor names, so the key is never serialized.
+        self._api_key = api_key or os.getenv("NACE_API_KEY")
+        if not self._api_key:
+            raise ValueError(
+                "DrexRelevanceFilter needs api_key or the NACE_API_KEY environment variable"
+            )
+
+    async def apply(self, url: str) -> bool:
+        head_content = await HeadPeekr.peek_html(url)
+        if not head_content:
+            self._update_stats(False)
+            return False
+
+        probability = await self.relevance(url, head_content)
+        decision = probability is not None and probability >= self.threshold
+        self._update_stats(decision)
+        return decision
+
+    async def relevance(self, url: str, head_content: str) -> Optional[float]:
+        """Probability that the page is relevant to the query, or None when Drex fails."""
+        meta = HeadPeekr.extract_meta_tags(head_content)
+        state = {
+            "query": self.query,
+            "url": url,
+            "title": (HeadPeekr.get_title(head_content) or "").strip(),
+            **{key: meta[key] for key in self.META_KEYS if meta.get(key)},
+        }
+        body = {
+            "model": self.model,
+            "state": state,
+            "questions": {"relevant": self.QUESTION},
+        }
+        headers = {
+            "Authorization": f"Bearer {self._api_key}",
+            "X-Nace-Client": self.CLIENT,
+            "User-Agent": self.CLIENT,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                for attempt in range(3):
+                    response = await client.post(
+                        f"{self.base_url}/systemone", json=body, headers=headers
+                    )
+                    if response.status_code not in self.RETRY_STATUSES or attempt == 2:
+                        break
+                    wait_ms = float(response.headers.get("retry-after-ms", 1000))
+                    await asyncio.sleep(min(wait_ms, 10_000) / 1000)
+                response.raise_for_status()
+                return float(response.json()["answers"]["relevant"]["noul"])
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as e:
+            self.logger.warning(f"Drex relevance check failed for {url}: {e}")
+            return None
 
 
 class SEOFilter(URLFilter):

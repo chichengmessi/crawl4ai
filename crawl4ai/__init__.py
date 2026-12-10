@@ -75,6 +75,7 @@ from .deep_crawling import (
     DFSDeepCrawlStrategy,
     DeepCrawlDecorator,
     ContentRelevanceFilter,
+    DrexRelevanceFilter,
     ContentTypeScorer,
 )
 # NEW: Import AsyncUrlSeeder
@@ -144,6 +145,7 @@ __all__ = [
     "FilterStats",
     "URLFilter",
     "SEOFilter",
+    "DrexRelevanceFilter",
     "KeywordRelevanceScorer",
     "URLScorer",
     "CompositeScorer",
